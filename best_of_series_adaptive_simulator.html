@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Best-of Series Simulator — Adaptive Model</title>
+<style>
+:root{--g:#087451;--g2:#0d9668;--ink:#17231f;--muted:#65736d;--line:#dce7e1;--bg:#f4f8f5;--orange:#e69a38;--blue:#4777b8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:#073f32;color:white;padding:34px 22px 40px}.wrap{max-width:1120px;margin:auto}
+.eyebrow{text-transform:uppercase;letter-spacing:.13em;font-size:.75rem;font-weight:700;color:#9ce0c5}
+h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.08;margin:10px 0}header p{max-width:780px;color:#d5e9e0}
+main{padding:26px 22px 50px}.grid{display:grid;grid-template-columns:330px 1fr;gap:20px;align-items:start}
+.card{background:white;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 5px 18px #173c2810;margin-bottom:18px}
+h2{font-size:1.1rem;margin:0 0 15px}h3{font-size:.96rem;margin:0 0 7px}
+label{display:flex;justify-content:space-between;gap:10px;font-weight:650;font-size:.91rem;margin:17px 0 8px}
+output{color:var(--g);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--g)}
+select{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:white;font:inherit}
+.small{font-size:.82rem;color:var(--muted)}button{border:0;border-radius:10px;padding:12px 16px;background:var(--g);color:white;font:inherit;font-weight:750;cursor:pointer;width:100%;margin-top:20px}
+button:hover{background:#065c41}.metrics,.results{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.metric,.result{background:#f8fbf9;border:1px solid var(--line);border-radius:12px;padding:13px}
+.metric span{display:block;color:var(--muted);font-size:.77rem}.metric strong{font-size:1.32rem;display:block}
+.result strong{font-size:1.5rem;color:var(--g)}.bar{height:8px;background:#e8efeb;border-radius:99px;overflow:hidden;margin:9px 0 6px}.bar i{display:block;height:100%;background:var(--g2)}
+.chart-wrap{margin-top:18px}canvas{width:100%;height:310px;display:block}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.82rem;color:var(--muted);margin-top:7px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.pill{display:inline-block;border-radius:99px;padding:3px 9px;background:#e8f4ee;color:#086344;font-size:.75rem;font-weight:700;margin-bottom:8px}
+.formula{background:#f7faf8;border-radius:10px;padding:12px 15px;margin:9px 0;font:1.02rem Georgia,serif}
+.note{border-left:3px solid var(--orange);padding:11px 13px;background:#fffaf2;color:#68512f;border-radius:0 8px 8px 0;font-size:.88rem;margin-top:14px}
+.adaptive-note{border-left-color:var(--blue);background:#f3f7fc;color:#344e70}
+footer{text-align:center;color:var(--muted);font-size:.8rem;padding:20px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.metrics,.results{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><div class="wrap"><div class="eyebrow">Computational game theory · Interactive experiment</div>
+<h1>Best-of Series Simulator</h1>
+<p>Compare a fixed-strength model with an adaptive model. See whether allowing performance to respond to the previous game changes the effect of series length.</p></div></header>
+<main class="wrap"><div class="grid">
+<section class="card">
+<h2>Experiment controls</h2>
+<label for="p">Player A's initial chance to win a game <output id="pOut">60%</output></label>
+<input id="p" type="range" min="50" max="90" value="60">
+<p class="small">Player B's initial chance is the remainder.</p>
+<label for="alpha">Adaptation strength <output id="aOut">5.0 percentage points</output></label>
+<input id="alpha" type="range" min="0" max="15" step=".5" value="5">
+<p class="small">After each game, the player who lost adjusts: their chance of winning the next game rises by this amount. The winner's chance falls by the same amount.</p>
+<label for="n">Simulated series per format <output id="nOut">50,000</output></label>
+<input id="n" type="range" min="1000" max="200000" step="1000" value="50000">
+<label for="mode">Randomness</label>
+<select id="mode"><option value="random">New random outcomes each run</option><option value="fixed">Repeatable demonstration</option></select>
+<button id="run">Run both models</button>
+<p class="small" id="status" aria-live="polite">Ready to run.</p>
+</section>
+<section>
+<div class="card"><h2>Independent-outcomes baseline</h2><span class="pill">Fixed probability</span>
+<p class="small">Player A's game-winning probability stays constant throughout the series.</p>
+<div class="results" id="baseResults"></div></div>
+<div class="card"><h2>Adaptive model</h2><span class="pill">History-dependent probability</span>
+<p class="small">The probability changes after each game depending on who lost.</p>
+<div class="results" id="adaptResults"></div></div>
+<div class="card chart-wrap"><h2>Compare the models</h2>
+<canvas id="chart" width="1000" height="360" role="img" aria-label="Grouped bar chart comparing baseline and adaptive series win rates"></canvas>
+<div class="legend"><span><i class="dot" style="background:#0d9668"></i>Independent baseline</span><span><i class="dot" style="background:#4777b8"></i>Adaptive simulation</span></div></div>
+</section></div>
+<div class="card"><h2>How the adaptive model works</h2>
+<p>Let <em>p</em> be Player A's initial probability of winning a game, and let <em>α</em> be the adaptation strength. After each game:</p>
+<div class="formula">If A loses: &nbsp; p<sub>next</sub> = min(0.99, p<sub>current</sub> + α)</div>
+<div class="formula">If A wins: &nbsp; p<sub>next</sub> = max(0.01, p<sub>current</sub> − α)</div>
+<p class="small">Here α is entered as a proportion (for example, 5 percentage points = 0.05). The update is applied to A's chance; B receives the complementary probability.</p>
+<div class="note adaptive-note"><strong>Interpretation:</strong> This is a deliberately simple “loser learns” assumption: after losing a game, a player makes an adjustment that improves their chance in the next game. It is a testable modeling assumption, not a claim that real athletes always behave this way.</div>
+<div class="note"><strong>Research limitation:</strong> The adaptive model introduces serial dependence, so the independent-model formulas are no longer exact for it. Its win rates are estimated by simulation. Later, you can test alternative learning rules and calibrate adaptation strength using real match data.</div>
+</div>
+</main><footer>Best-of Series Simulator · Research prototype — independent and adaptive models</footer>
+<script>
+const $=id=>document.getElementById(id),formats=[1,3,5];
+function exact(p,k){return k===1?p:k===3?3*p*p-2*p*p*p:10*p**3-15*p**4+6*p**5}
+function fixedSeries(p,k,rng){let a=0,b=0,t=(k+1)/2;while(a<t&&b<t){if(rng()<p)a++;else b++}return a>b}
+function adaptiveSeries(p0,k,alpha,rng){
+ let a=0,b=0,p=p0,t=(k+1)/2;
+ while(a<t&&b<t){
+   const aWon=rng()<p;
+   if(aWon){a++;p=Math.max(.01,p-alpha)}
+   else{b++;p=Math.min(.99,p+alpha)}
+ }
+ return a>b;
+}
+function rngFactory(fixed){if(!fixed)return Math.random;let s=20261212;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+function drawChart(base,adapt){
+ const c=$("chart"),ctx=c.getContext("2d"),w=c.width,h=c.height,L=58,R=20,T=24,B=52,H=h-T-B,W=w-L-R;
+ ctx.clearRect(0,0,w,h);ctx.font="13px system-ui";ctx.strokeStyle="#dce7e1";ctx.fillStyle="#65736d";
+ for(let v=0;v<=100;v+=20){let y=T+H*(1-v/100);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(w-R,y);ctx.stroke();ctx.fillText(v+"%",8,y+4)}
+ const gw=W/3,bw=54;
+ formats.forEach((k,i)=>{let cx=L+gw*(i+.5);[[base[i],"#0d9668",-bw-3],[adapt[i],"#4777b8",3]].forEach(([v,color,dx])=>{ctx.fillStyle=color;ctx.fillRect(cx+dx,T+H-H*v,bw,H*v)});ctx.fillStyle="#17231f";ctx.textAlign="center";ctx.fillText("Best-of-"+k,cx,h-18)});
+ ctx.textAlign="left";
+}
+function renderCards(target,vals,truth,showExact){
+ $(target).innerHTML=formats.map((k,i)=>`<article class="result"><h3>Best-of-${k}</h3><strong>${(vals[i]*100).toFixed(2)}%</strong><div class="bar"><i style="width:${vals[i]*100}%"></i></div><span class="small">${showExact?"Exact: "+(truth[i]*100).toFixed(2)+"% · ":""}${showExact?"Simulation difference: "+((vals[i]-truth[i])*100).toFixed(2)+" pp":"Simulated result"}</span></article>`).join("");
+}
+function run(){
+ const p=+$("p").value/100,alpha=+$("alpha").value/100,n=+$("n").value,rng=rngFactory($("mode").value==="fixed"),base=[],adapt=[],truth=[];
+ formats.forEach(k=>{let wb=0,wa=0;for(let i=0;i<n;i++){if(fixedSeries(p,k,rng))wb++;if(adaptiveSeries(p,k,alpha,rng))wa++}base.push(wb/n);adapt.push(wa/n);truth.push(exact(p,k))});
+ renderCards("baseResults",base,truth,true);renderCards("adaptResults",adapt,truth,false);drawChart(base,adapt);
+ $("status").textContent="Completed "+(n*2*3).toLocaleString()+" series simulations (both models, all formats).";
+}
+$("p").addEventListener("input",()=>{$("pOut").textContent=$("p").value+"%"});$("alpha").addEventListener("input",()=>{$("aOut").textContent=Number($("alpha").value).toFixed(1)+" percentage points"});$("n").addEventListener("input",()=>{$("nOut").textContent=(+$("n").value).toLocaleString()});$("run").addEventListener("click",run);run();
+</script></body></html>
